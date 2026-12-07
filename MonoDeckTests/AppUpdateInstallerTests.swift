@@ -48,15 +48,16 @@ import Testing
       ])
     let data = try Data(contentsOf: dmg)
     let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    let service = AppUpdateFixture.service(
+      cacheDirectory: fixture.directory.appending(path: "cache"))
     let update = AppUpdate(
-      version: "99.0.0", releaseURL: AppUpdateService.releasesURL,
+      version: "99.0.0", releaseURL: try #require(service.releasesURL),
       asset: .init(
         name: dmg.lastPathComponent, size: Int64(data.count), browserDownloadURL: dmg,
         digest: "sha256:\(digest)"))
     let cli = fixture.application.appending(path: "Contents/Resources/mono-deck")
     let link = fixture.directory.appending(path: "mono-deck")
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: cli)
-    let service = AppUpdateService(cacheDirectory: fixture.directory.appending(path: "cache"))
     let download = fixture.directory.appending(path: "download.dmg")
     try FileManager.default.copyItem(at: dmg, to: download)
     let cached = try service.cacheDownload(at: download, asset: update.asset)
@@ -158,6 +159,7 @@ import Testing
 }
 
 @MainActor struct AppUpdateFixture {
+  nonisolated static let repository = "ExampleOrg/renamed-fork"
   let directory: URL
   var application: URL { directory.appending(path: "MonoDeck.app") }
 
@@ -165,6 +167,12 @@ import Testing
     directory = TestEnvironment.temporaryDirectory.appending(
       path: "mono-deck update tests \(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  }
+
+  nonisolated static func service(session: URLSession = .shared, cacheDirectory: URL? = nil)
+    -> AppUpdateService
+  {
+    AppUpdateService(session: session, cacheDirectory: cacheDirectory, repository: repository)
   }
 
   func prepared(

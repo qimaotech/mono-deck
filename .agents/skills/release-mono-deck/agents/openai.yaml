@@ -1,7 +1,7 @@
 interface:
   display_name: "Release MonoDeck"
-  short_description: "Prepare a release PR; merging publishes automatically"
-  default_prompt: "Use $release-mono-deck to compare my current branch with upstream main and open a release PR from my branch after updating and validating the version and changelog."
+  short_description: "Prepare and verify a local MonoDeck release commit"
+  default_prompt: "Use $release-mono-deck to prepare a local release branch from my current branch, validate the version and changelog, and finish with a verified local commit."
 
 policy:
   allow_implicit_invocation: false

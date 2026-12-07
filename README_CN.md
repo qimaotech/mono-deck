@@ -31,7 +31,9 @@ example-workspace/               # 工作区
 
 ## 下载安装
 
-MonoDeck 需要搭载 Apple Silicon 芯片且运行 macOS 26.5 或更高版本的 Mac。从 [Releases](https://github.com/qimaotech/mono-deck/releases) 下载 DMG，将 `MonoDeck.app` 拖入“应用程序”。
+MonoDeck 需要搭载 Apple Silicon 芯片且运行 macOS 26.5 或更高版本的 Mac。在 GitHub 仓库首页打开 [Releases](../../releases)，下载 DMG，将 `MonoDeck.app` 拖入“应用程序”。
+
+构建时设置 `GITHUB_REPOSITORY=OWNER/REPO`，应用会从该仓库的 Releases 检查更新，并在“关于”窗口显示仓库链接。GitHub Actions 会自动设置这个变量。变量未设置或为空时，应用始终显示为最新版本，跳过联网检查，“关于”窗口也会隐藏仓库链接。
 
 DMG 内的 `MonoDeck.app` 采用 ad hoc 签名，未经过 Apple 公证。若下载隔离标记阻止 App 打开，确认安装包来源可信后，可运行以下命令再打开 App。
 
@@ -91,6 +93,6 @@ MonoDeck 维护以下工作区文件，并按需自动提交到工作区仓库�
 ## 开发与发布
 
 - **开发者：** Fork 仓库，创建特性或修复分支，向仓库提交 PR。CI 自动检查，由维护者审核并合并。
-- **维护者：** 调用 [`$release-mono-deck`](.agents/skills/release-mono-deck/SKILL.md) 并确认版本号，技能会更新版本、构建号和变更日志，创建发布 PR。CI 通过并由维护者合并后，Release 工作流构建、测试合入的提交，再创建 tag 并发布 GitHub Release。
+- **维护者**可调用 [`$release-mono-deck`](.agents/skills/release-mono-deck/SKILL.md) 并确认版本号。技能会更新版本号、构建号和变更日志，创建并核验本地发布提交。维护者自行决定是否推送分支、是否提 PR。若 PR 合入 `main`，Release 工作流会构建并测试合入的提交，通过后创建标签并发布 GitHub Release。
 
 产品版本号未提升的变更不会发版，版本变化见[更新日志](CHANGELOG.md)，构建与测试见[开发细则](DEVELOPMENT.md)。

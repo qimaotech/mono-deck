@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -22,6 +23,9 @@ def main():
 
 
 def update_manifest(tag, installer):
+  repository = os.environ.get("GITHUB_REPOSITORY", "")
+  if not re.fullmatch(r"[A-Za-z0-9_-]+/(?!\.{1,2}$)[A-Za-z0-9_.-]+", repository):
+    raise ValueError("Set GITHUB_REPOSITORY to the publishing repository in OWNER/REPO format.")
   version = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
   if not re.fullmatch(rf"v{version}", tag):
     raise ValueError("Expected a release tag in vX.Y.Z format.")
@@ -34,7 +38,7 @@ def update_manifest(tag, installer):
   with installer.open("rb") as source:
     while chunk := source.read(1_048_576):
       digest.update(chunk)
-  releases = "https://github.com/qimaotech/mono-deck/releases"
+  releases = f"https://github.com/{repository}/releases"
   return {
     "tag_name": tag,
     "html_url": f"{releases}/tag/{tag}",

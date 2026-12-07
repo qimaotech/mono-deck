@@ -12,10 +12,10 @@ struct AppUpdateTests {
     try Data("abc".utf8).write(to: installer)
     let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent().appending(path: "script/update_manifest.py")
-    let runner = CommandRunner()
+    let runner = CommandRunner(environment: ["GITHUB_REPOSITORY": AppUpdateFixture.repository])
     let result = try await runner.run("/usr/bin/python3", [script.path, "v2.0.0", installer.path])
-    #expect(result.status == 0)
-    let service = AppUpdateService()
+    try #require(result.status == 0)
+    let service = AppUpdateService(repository: AppUpdateFixture.repository.uppercased())
     let update = try #require(try service.update(from: result.stdout, currentVersion: "1.0.0"))
     #expect(update.asset.size == 3)
     #expect(
@@ -29,7 +29,7 @@ struct AppUpdateTests {
   }
 
   @Test func releaseSelectionUsesNumericVersionsAndOnlyOffersStableUpgrades() throws {
-    let service = AppUpdateService()
+    let service = AppUpdateFixture.service()
     let data = try release(version: "1.10.0")
     #expect(try service.update(from: data, currentVersion: "1.9.0")?.version == "1.10.0")
     #expect(try service.update(from: data, currentVersion: "1.10") == nil)
@@ -43,18 +43,21 @@ struct AppUpdateTests {
   }
 
   @Test func incompatibleOrUntrustedInstallersAreRejected() throws {
-    let service = AppUpdateService()
+    let service = AppUpdateFixture.service()
+    let repository = AppUpdateFixture.repository
+    let releases = "https://github.com/\(repository)/releases"
+    let otherReleases = "https://github.com/\(repository)-other/releases"
+    let downloadPath = "download/v2.0.0/MonoDeck-2.0.0-arm64.dmg"
     for data in [
       try release(version: "2.0.0", filename: "MonoDeck-2.0.0-x86_64.dmg"),
       try release(
-        version: "2.0.0",
-        downloadURL:
-          "http://github.com/qimaotech/mono-deck/releases/download/v2.0.0/MonoDeck-2.0.0-arm64.dmg"),
+        version: "2.0.0", downloadURL: "http://github.com/\(repository)/releases/\(downloadPath)"),
+      try release(version: "2.0.0", downloadURL: "\(otherReleases)/\(downloadPath)"),
+      try release(version: "2.0.0", releaseURL: "\(otherReleases)/tag/v2.0.0"),
+      try release(version: "2.0.0", downloadURL: "\(releases)/\(downloadPath.lowercased())"),
+      try release(version: "2.0.0", releaseURL: "\(releases)/tag/V2.0.0"),
       try release(
-        version: "2.0.0",
-        downloadURL:
-          "https://github.com/other/repo/releases/download/v2.0.0/MonoDeck-2.0.0-arm64.dmg"),
-      try release(version: "2.0.0", downloadURL: "https://example.com/MonoDeck-2.0.0-arm64.dmg"),
+        version: "2.0.0", downloadURL: "https://example.com/\(repository)/releases/\(downloadPath)"),
       try release(version: "2.0.0-beta.1"),
     ] {
       #expect(throws: MonoDeckError.self) {
@@ -68,7 +71,7 @@ struct AppUpdateTests {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let file = directory.appendingPathComponent("installer.dmg")
-    let service = AppUpdateService()
+    let service = AppUpdateFixture.service()
     let digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     let update = try #require(
       try service.update(
@@ -100,7 +103,7 @@ struct AppUpdateTests {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let cache = directory.appending(path: "Caches/Updates")
-    let service = AppUpdateService(cacheDirectory: cache)
+    let service = AppUpdateFixture.service(cacheDirectory: cache)
     let update = try #require(
       try service.update(from: release(version: "2.0.0", size: 3), currentVersion: "1.0.0"))
     let temporary = directory.appending(path: "download")
@@ -139,7 +142,7 @@ struct AppUpdateTests {
     defer { try? FileManager.default.removeItem(at: cache) }
     let session = downloadSession()
     defer { session.invalidateAndCancel() }
-    let service = AppUpdateService(session: session, cacheDirectory: cache)
+    let service = AppUpdateFixture.service(session: session, cacheDirectory: cache)
     let update = try #require(
       try service.update(
         from: release(version: "2.0.0", size: DownloadProtocol.chunk.count * 2),
@@ -172,7 +175,7 @@ struct AppUpdateTests {
     defer { try? FileManager.default.removeItem(at: cache) }
     let session = downloadSession(hold: cancelled, fail: !cancelled)
     defer { session.invalidateAndCancel() }
-    let service = AppUpdateService(session: session, cacheDirectory: cache)
+    let service = AppUpdateFixture.service(session: session, cacheDirectory: cache)
     let update = try #require(
       try service.update(
         from: release(version: "2.0.0", size: DownloadProtocol.chunk.count * 2),
@@ -223,18 +226,18 @@ struct AppUpdateTests {
 
   private func release(
     version: String, draft: Bool = false, prerelease: Bool = false, filename: String? = nil,
-    downloadURL: String? = nil, size: Int = 3, digest: String? = nil
+    releaseURL: String? = nil, downloadURL: String? = nil, size: Int = 3, digest: String? = nil
   ) throws -> Data {
+    let releases = "https://github.com/\(AppUpdateFixture.repository)/releases"
     let name = filename ?? "MonoDeck-\(version)-arm64.dmg"
     var asset: [String: Any] = [
       "name": name, "size": size,
-      "browser_download_url": downloadURL
-        ?? "https://github.com/qimaotech/mono-deck/releases/download/v\(version)/\(name)",
+      "browser_download_url": downloadURL ?? "\(releases)/download/v\(version)/\(name)",
     ]
     if let digest { asset["digest"] = digest }
     return try JSONSerialization.data(withJSONObject: [
       "tag_name": "v\(version)", "draft": draft, "prerelease": prerelease,
-      "html_url": "https://github.com/qimaotech/mono-deck/releases/tag/v\(version)",
+      "html_url": releaseURL ?? "\(releases)/tag/v\(version)",
       "assets": [asset],
     ])
   }

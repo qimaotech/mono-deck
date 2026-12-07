@@ -25,12 +25,19 @@ public enum AppUpdateDownloadProgress: Sendable {
 }
 
 public struct AppUpdateService: Sendable {
-  public static let releasesURL = URL(
-    string: "https://github.com/qimaotech/mono-deck/releases/latest")!
+  public var releasesURL: URL? { repositoryURL?.appending(path: "releases/latest") }
+  private let repositoryURL: URL?
   private let session: URLSession
   private let cacheDirectory: URL
 
   public init(session: URLSession = .shared, cacheDirectory: URL? = nil) {
+    self.init(
+      session: session, cacheDirectory: cacheDirectory, repository: MonoDeckVersion.githubRepository
+    )
+  }
+
+  init(session: URLSession = .shared, cacheDirectory: URL? = nil, repository: String?) {
+    self.repositoryURL = repository.flatMap { URL(string: "https://github.com/\($0)") }
     self.session = session
     self.cacheDirectory =
       cacheDirectory
@@ -39,13 +46,14 @@ public struct AppUpdateService: Sendable {
   }
 
   public func check(currentVersion: String = MonoDeckVersion.current) async throws -> AppUpdate? {
+    guard let releasesURL else { return nil }
     let (data, response) = try await releaseData(
-      at: Self.releasesURL.appending(path: "download/MonoDeck-update.json"),
+      at: releasesURL.appending(path: "download/MonoDeck-update.json"),
       accept: "application/json", currentVersion: currentVersion)
     // Releases published before the update manifest still use GitHub's API.
     if (response as? HTTPURLResponse)?.statusCode == 404 {
       let (legacyData, legacyResponse) = try await releaseData(
-        at: URL(string: "https://api.github.com/repos/qimaotech/mono-deck/releases/latest")!,
+        at: URL(string: "https://api.github.com/repos\(releasesURL.path)")!,
         accept: "application/vnd.github+json", currentVersion: currentVersion)
       try validate(legacyResponse)
       return try update(from: legacyData, currentVersion: currentVersion)
@@ -99,6 +107,7 @@ public struct AppUpdateService: Sendable {
   }
 
   func update(from data: Data, currentVersion: String) throws -> AppUpdate? {
+    guard let repositoryPath = repositoryURL?.path else { return nil }
     let release = try JSONDecoder().decode(Release.self, from: data)
     guard !release.draft, !release.prerelease else { return nil }
     let version =
@@ -108,16 +117,27 @@ public struct AppUpdateService: Sendable {
     guard installed.lexicographicallyPrecedes(available) else { return nil }
     let filename = "MonoDeck-\(version)-arm64.dmg"
     guard let asset = release.assets.first(where: { $0.name == filename }), asset.size > 0,
-      asset.browserDownloadURL.scheme == "https", asset.browserDownloadURL.host == "github.com",
-      asset.browserDownloadURL.path
-        == "/qimaotech/mono-deck/releases/download/\(release.tagName)/\(filename)",
-      release.htmlURL.scheme == "https", release.htmlURL.host == "github.com",
-      release.htmlURL.path == "/qimaotech/mono-deck/releases/tag/\(release.tagName)"
+      matchesReleaseURL(
+        asset.browserDownloadURL, repositoryPath: repositoryPath,
+        suffix: "/releases/download/\(release.tagName)/\(filename)"),
+      matchesReleaseURL(
+        release.htmlURL, repositoryPath: repositoryPath, suffix: "/releases/tag/\(release.tagName)")
     else {
       throw MonoDeckError(
         "update-asset-unavailable", .latestReleaseHasNoCompatibleMonoDeckInstaller)
     }
     return AppUpdate(version: version, releaseURL: release.htmlURL, asset: asset)
+  }
+
+  private func matchesReleaseURL(_ url: URL, repositoryPath: String, suffix: String) -> Bool {
+    let path = url.path
+    guard url.scheme == "https", url.host == "github.com", path.hasSuffix(suffix) else {
+      return false
+    }
+    // GitHub treats only the ASCII owner and repository names as case-insensitive here.
+    let repository = path.dropLast(suffix.count)
+    return repository.allSatisfy(\.isASCII)
+      && repository.lowercased() == repositoryPath.lowercased()
   }
 
   func verifyDownload(at url: URL, asset: AppUpdate.Asset) throws {

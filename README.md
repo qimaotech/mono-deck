@@ -31,7 +31,9 @@ Shared prompts, skills, and project documentation live at the workspace root, wh
 
 ## Download and install
 
-MonoDeck requires an Apple Silicon Mac running macOS 26.5 or later. Download the DMG from [Releases](https://github.com/qimaotech/mono-deck/releases) and drag `MonoDeck.app` into Applications.
+MonoDeck requires an Apple Silicon Mac running macOS 26.5 or later. On the GitHub repository home page, open [Releases](../../releases), download the DMG, and drag `MonoDeck.app` into Applications.
+
+Set `GITHUB_REPOSITORY=OWNER/REPO` when building to check that repository's Releases for updates and show its GitHub link in the About window. GitHub Actions sets this automatically. When the variable is unset or empty, the app shows “up to date,” skips online update checks, and omits the GitHub link.
 
 The app in the DMG has an ad hoc signature and ships without Apple notarization. If macOS blocks the app because of its quarantine attribute, make sure you trust the download source. You can then run the following command and try opening MonoDeck again.
 
@@ -91,6 +93,6 @@ MonoDeck maintains the following files and commits them to the workspace reposit
 ## Development and releases
 
 - **Contributors:** Fork the repository, create a feature or fix branch, and open a PR to the repository. CI runs automatically; maintainers review and merge the changes.
-- **Maintainers:** Invoke [`$release-mono-deck`](.agents/skills/release-mono-deck/SKILL.md), confirm the version, and let the skill update the version, build number, and changelog and open a release PR. After CI passes and a maintainer merges it, the Release workflow builds and tests the merged commit, then creates its tag and publishes the GitHub Release.
+- **Maintainers** can invoke [`$release-mono-deck`](.agents/skills/release-mono-deck/SKILL.md) and confirm the version. The skill updates the version, build number, and changelog, then creates and verifies a local release commit. Maintainers decide whether to push the branch and whether to open a PR. If the PR is merged into `main`, the Release workflow builds and tests the merged commit before tagging it and publishing the GitHub Release.
 
 Changes without a product version increase do not publish a release. See the [changelog](CHANGELOG.md) for release changes and the [development guide](DEVELOPMENT.md) for build and test instructions.
