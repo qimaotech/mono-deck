@@ -5,13 +5,33 @@ import Testing
 @testable import MonoDeckCore
 
 @MainActor struct AppUpdateCheckingTests {
+  @Test func buildsWithoutAnUpdateRepositoryStayUpToDateWithoutChecking() async throws {
+    let fixture = try AppUpdateFixture()
+    defer { fixture.remove() }
+    let preferences = try fixture.preferences()
+    let session = checkSession(response: "unexpected")
+    defer { session.invalidateAndCancel() }
+    let service = AppUpdateService(session: session, repository: nil)
+    let model = AppUpdateModel(preferences: preferences, service: service)
+    #expect(model.phase == .upToDate)
+
+    model.checkAutomatically()
+    #expect(model.phase == .upToDate && !model.automaticUpdatePending)
+    model.windowOpened()
+    model.check()
+    #expect(model.phase == .upToDate && !model.needsTerminationPreparation)
+    #expect(try fixture.preferences().lastUpdateCheck == nil)
+    #expect(try await service.check() == nil)
+  }
+
   @Test func automaticChecksPersistTheirPreferenceAndManualChecksRemainAvailable() async throws {
     let fixture = try AppUpdateFixture()
     defer { fixture.remove() }
     let preferences = try fixture.preferences()
     let session = checkSession()
     defer { session.invalidateAndCancel() }
-    let model = AppUpdateModel(preferences: preferences, service: .init(session: session))
+    let model = AppUpdateModel(
+      preferences: preferences, service: AppUpdateFixture.service(session: session))
     #expect(model.automaticallyChecksForUpdates)
 
     model.automaticallyChecksForUpdates = false
@@ -36,7 +56,7 @@ import Testing
     let session = checkSession()
     defer { session.invalidateAndCancel() }
     let model = AppUpdateModel(
-      preferences: try fixture.preferences(), service: .init(session: session))
+      preferences: try fixture.preferences(), service: AppUpdateFixture.service(session: session))
     let now = Date()
     model.checkAutomatically(now: now)
     try #require(model.checking)
@@ -44,14 +64,14 @@ import Testing
     #expect(model.automaticUpdatePending && model.phase == .available)
     #expect(
       model.update?.releaseURL.absoluteString
-        == "https://github.com/qimaotech/mono-deck/releases/tag/v99.0.0")
+        == "https://github.com/\(AppUpdateFixture.repository)/releases/tag/v99.0.0")
     #expect(model.installerURL == nil && !model.downloading && !model.restartPending)
     model.windowOpened()
     #expect(!model.automaticUpdatePending)
     model.windowClosed()
 
     let relaunched = AppUpdateModel(
-      preferences: try fixture.preferences(), service: .init(session: session))
+      preferences: try fixture.preferences(), service: AppUpdateFixture.service(session: session))
     relaunched.checkAutomatically(now: now.addingTimeInterval(60 * 60))
     #expect(!relaunched.checking)
     relaunched.windowOpened()
@@ -73,7 +93,7 @@ import Testing
     let session = checkSession(response: response)
     defer { session.invalidateAndCancel() }
     let model = AppUpdateModel(
-      preferences: try fixture.preferences(), service: .init(session: session))
+      preferences: try fixture.preferences(), service: AppUpdateFixture.service(session: session))
     let now = Date()
     model.checkAutomatically(now: now)
     try #require(model.checking)
@@ -95,7 +115,7 @@ import Testing
     let session = checkSession()
     defer { session.invalidateAndCancel() }
     let model = AppUpdateModel(
-      preferences: try fixture.preferences(), service: .init(session: session))
+      preferences: try fixture.preferences(), service: AppUpdateFixture.service(session: session))
     model.checkAutomatically()
     try #require(model.checking)
     if manual {
@@ -116,7 +136,7 @@ import Testing
   @Test func releasesWithoutAManifestFallBackToTheAPI() async throws {
     let session = checkSession(response: "legacy")
     defer { session.invalidateAndCancel() }
-    let update = try await AppUpdateService(session: session).check(currentVersion: "1.0.0")
+    let update = try await AppUpdateFixture.service(session: session).check(currentVersion: "1.0.0")
     #expect(update?.version == "99.0.0")
   }
 
@@ -125,7 +145,7 @@ import Testing
     let session = checkSession(response: response)
     defer { session.invalidateAndCancel() }
     do {
-      _ = try await AppUpdateService(session: session).check(currentVersion: "1.0.0")
+      _ = try await AppUpdateFixture.service(session: session).check(currentVersion: "1.0.0")
       Issue.record("Failed update request succeeded")
     } catch let error as MonoDeckError {
       #expect(error.code == "update-request-failed")
@@ -140,7 +160,7 @@ import Testing
     let session = checkSession(response: "invalid")
     defer { session.invalidateAndCancel() }
     await #expect(throws: DecodingError.self) {
-      _ = try await AppUpdateService(session: session).check(currentVersion: "1.0.0")
+      _ = try await AppUpdateFixture.service(session: session).check(currentVersion: "1.0.0")
     }
   }
 
@@ -172,14 +192,16 @@ private final class UpdateCheckProtocol: URLProtocol, @unchecked Sendable {
       let completion = DispatchWorkItem { [self] in
         guard let url = request.url else { return }
         let mode = request.value(forHTTPHeaderField: "X-MonoDeck-Test-Response")
+        #expect(mode != "unexpected", "A build without an update repository sent a request")
         let legacy = ["legacy", "legacy-failure"].contains(mode)
         let api = url.host == "api.github.com"
+        let repository = AppUpdateFixture.repository
+        let releases = "https://github.com/\(repository)/releases"
         #expect(
           url.absoluteString
             == (api
-              ? "https://api.github.com/repos/qimaotech/mono-deck/releases/latest"
-              : "https://github.com/qimaotech/mono-deck/releases/latest/download/MonoDeck-update.json")
-        )
+              ? "https://api.github.com/repos/\(repository)/releases/latest"
+              : "\(releases)/latest/download/MonoDeck-update.json"))
         #expect(!api || legacy, "Only a missing manifest should use the API")
         #expect(
           request.value(forHTTPHeaderField: "Accept")
@@ -201,9 +223,9 @@ private final class UpdateCheckProtocol: URLProtocol, @unchecked Sendable {
           : Data(
             """
             {"tag_name":"v\(version)","draft":false,"prerelease":false,
-             "html_url":"https://github.com/qimaotech/mono-deck/releases/tag/v\(version)",
+             "html_url":"\(releases)/tag/v\(version)",
              "assets":[{"name":"MonoDeck-\(version)-arm64.dmg","size":3,
-             "browser_download_url":"https://github.com/qimaotech/mono-deck/releases/download/v\(version)/MonoDeck-\(version)-arm64.dmg"}]}
+             "browser_download_url":"\(releases)/download/v\(version)/MonoDeck-\(version)-arm64.dmg"}]}
             """.utf8)
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)

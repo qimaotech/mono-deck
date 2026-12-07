@@ -108,7 +108,7 @@ build_app() {
   local command=(xcodebuild -project "$PROJECT_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION"
     -destination "platform=macOS,arch=$architecture" -derivedDataPath "$DERIVED_DATA_PATH" -hideShellScriptEnvironment)
   if $BUILD_VERBOSE; then command+=(-showBuildTimingSummary); else command+=(-quiet); fi
-  command+=(ENABLE_CODE_COVERAGE=NO build)
+  command+=(GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}" ENABLE_CODE_COVERAGE=NO build)
   echo "Building $CONFIGURATION app for $architecture..."
   if [[ -n "$MOCK_SCENARIO" ]]; then
     MOCK_DIRECTORY="$(/usr/bin/python3 "$ROOT_DIR/script/prepare_mock_workspace.py" allocate)"

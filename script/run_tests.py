@@ -59,6 +59,7 @@ def run_tests(test_filter, extra, verbose=False):
                "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
                "-derivedDataPath", str(derived), "-onlyUsePackageVersionsFromResolvedFile",
                f"-only-testing:{test_filter}", "-parallel-testing-enabled", "NO",
+               f"GITHUB_REPOSITORY={environment.get('GITHUB_REPOSITORY', '')}",
                "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=", "ENABLE_CODE_COVERAGE=NO", "test"]
     if not explicit_results:
       command += ["-resultBundlePath", str(results)]

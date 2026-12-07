@@ -41,23 +41,29 @@ struct AppUpdateView: View {
       .frame(height: 56)
 
       HStack(spacing: 12) {
-        Toggle(
-          model.text.string(.uiAutomaticallyCheckForUpdates),
-          isOn: Binding(
-            get: { model.automaticallyChecksForUpdates },
-            set: { model.automaticallyChecksForUpdates = $0 }
+        if model.supportsUpdateChecks {
+          Toggle(
+            model.text.string(.uiAutomaticallyCheckForUpdates),
+            isOn: Binding(
+              get: { model.automaticallyChecksForUpdates },
+              set: { model.automaticallyChecksForUpdates = $0 }
+            )
           )
-        )
-        .toggleStyle(.checkbox)
-        .font(DialogTypography.auxiliary)
-        .help(model.text.string(.uiAutomaticallyCheckForUpdatesHelp))
-        .disabled(model.restartPending)
-        Spacer(minLength: 16)
-        if !model.restartPending {
-          Button(action: performPrimaryAction) {
-            Text(primaryActionTitle).frame(minWidth: 120)
+          .toggleStyle(.checkbox)
+          .font(DialogTypography.auxiliary)
+          .help(model.text.string(.uiAutomaticallyCheckForUpdatesHelp))
+          .disabled(model.restartPending)
+          Spacer(minLength: 16)
+          if !model.restartPending {
+            Button(action: performPrimaryAction) {
+              Text(primaryActionTitle).frame(minWidth: 120)
+            }
+            .keyboardShortcut(model.working ? nil : .defaultAction)
           }
-          .keyboardShortcut(model.working ? nil : .defaultAction)
+        } else {
+          Spacer()
+          Button(model.text.string(.uiClose)) { dismissWindow(id: "updates") }
+            .keyboardShortcut(.defaultAction)
         }
       }
       .controlSize(.regular)

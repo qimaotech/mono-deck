@@ -159,13 +159,31 @@ import SwiftUI
   func showAboutPanel() {
     let anchor = mainWindowAnchor
     let visibleWindows = Set(NSApp.windows.filter(\.isVisible))
-    NSApp.orderFrontStandardAboutPanel(nil)
+    NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.aboutPanelCredits])
     // AppKit shows the standard panel without returning its window.
     if let anchor,
       let panel = NSApp.windows.first(where: { $0.isVisible && !visibleWindows.contains($0) })
     {
       anchor.center(panel)
     }
+  }
+
+  static var aboutPanelCredits: NSAttributedString {
+    guard let repository = MonoDeckVersion.githubRepository,
+      let url = URL(string: "https://github.com/\(repository)")
+    else {
+      // Supplying empty credits prevents AppKit from looking up a bundled Credits file.
+      return NSAttributedString(string: "")
+    }
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    return NSAttributedString(
+      string: "GitHub ↗",
+      attributes: [
+        .link: url,
+        .font: NSFont.systemFont(ofSize: 10),
+        .paragraphStyle: paragraph,
+      ])
   }
 
   @objc private func mainWindowDidBecomeKey() { mainWindowIsOpen = true }

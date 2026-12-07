@@ -21,7 +21,7 @@ final class AppUpdateModel {
   private(set) var downloadProgress: AppUpdateDownloadProgress?
   private(set) var installing = false
   private(set) var restartPending = false
-  private(set) var checked = false
+  private var checked = false
   private(set) var error: String?
   private(set) var errorDetails: String?
   private(set) var downloadFailed = false
@@ -34,6 +34,7 @@ final class AppUpdateModel {
   @ObservationIgnored var onRestartFailure: (@MainActor () -> Void)?
   private var requestID = UUID()
   private var prepared: PreparedAppUpdate?
+  var supportsUpdateChecks: Bool { service.releasesURL != nil }
   var working: Bool { checking || downloading || installing || restartPending }
   var needsTerminationPreparation: Bool {
     task != nil || cleanupTask != nil || installerURL != nil || restartPending
@@ -46,7 +47,7 @@ final class AppUpdateModel {
     if downloading { return .downloading }
     if installing { return .preparing }
     if update != nil { return .available }
-    return checked ? .upToDate : .idle
+    return checked || !supportsUpdateChecks ? .upToDate : .idle
   }
 
   var text: InterfaceText { preferences.text }
@@ -242,7 +243,7 @@ final class AppUpdateModel {
   }
 
   private func check(automatically: Bool, now: Date) {
-    guard !working else { return }
+    guard supportsUpdateChecks, !working else { return }
     discardInstaller()
     update = nil
     error = nil

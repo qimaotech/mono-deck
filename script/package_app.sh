@@ -14,6 +14,7 @@ xcodebuild \
   -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$DERIVED_DATA_PATH" \
   -onlyUsePackageVersionsFromResolvedFile \
+  GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}" \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
   ENABLE_CODE_COVERAGE=NO \
