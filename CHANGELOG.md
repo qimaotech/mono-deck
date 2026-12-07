@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.5] - 2026-12-07
+
+### Fixed
+
+- Builds from GitHub Actions now check for updates in the repository that built the app. The About window links to the same repository. To switch an existing installation to a fork’s releases, install this version from that fork’s DMG once.
+- When `GITHUB_REPOSITORY` is unset or empty at build time, Software Update shows the app as up to date without contacting GitHub, and the About window hides the repository link.
+
 ## [2.1.4] - 2026-11-13
 
 ### Fixed
